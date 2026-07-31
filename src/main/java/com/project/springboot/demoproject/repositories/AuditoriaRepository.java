@@ -26,18 +26,7 @@ public interface AuditoriaRepository extends JpaRepository<Auditoria, Long> {
 
     List<Auditoria> findByUsuarioIdOrderByFechaHoraDesc(Long usuarioId);
 
-    /**
-     * Reporte de auditoria con filtros opcionales (examen).
-     *
-     * SQL NATIVO (no JPQL) por dos razones:
-     * 1) valores_anteriores/valores_nuevos son TEXT en el esquema real
-     *    (schema.sql), pero Hibernate los trata como CLOB por el @Lob de
-     *    la entidad y arma un lower() que Postgres interpreta contra
-     *    bytea -> "function lower(bytea) does not exist". En SQL nativo
-     *    se usan directamente como el TEXT que son.
-     * 2) Usamos CAST(:param AS tipo) en vez del atajo "::tipo" porque
-     *    Spring Data confunde "::" con el nombre del parametro.
-     */
+   
     @Query(value = """
             SELECT * FROM auditoria a
             WHERE (CAST(:productoId AS bigint) IS NULL

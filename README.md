@@ -34,7 +34,8 @@ demoproject/
  │   ├─ security/          -> JWT, SecurityConfig, UserDetailsService
  │   ├─ audit/             -> Auditoría automática vía JPA EntityListeners
  │   ├─ exception/         -> GlobalExceptionHandler (@ControllerAdvice) + excepciones
- │   └─ config/            -> OpenAPI / Swagger
+ │   ├─ config/            -> OpenAPI / Swagger
+ │   └─ testGarciaMaria/   -> Modulo de Reportes con filtros (examen, ver seccion 6.1)
  ├─ src/main/resources/
  │   ├─ application.properties
  │   ├─ schema.sql         -> DDL de PostgreSQL (proporcionado)
@@ -44,6 +45,26 @@ demoproject/
  │       ├─ css/  js/  pages/
  └─ pom.xml
 ```
+
+---
+
+## Pantallazos examen - pruebas Thunder Client
+
+Pruebas de `GET /reportes/movimientos` y `GET /reportes/auditoria` con distintas combinaciones
+de filtros, hechas con la extensión **Thunder Client** de VS Code (login previo en `/auth/login`
+para obtener el token JWT usado en el header `Authorization`).
+
+| # | Captura | Qué prueba |
+|---|---------|------------|
+| 1 | ![cap1](docs/capturas/cap1thunder.png) | Login (`POST /auth/login`) y token JWT obtenido |
+| 2 | ![cap2](docs/capturas/cap2thunder.png) | `GET /reportes/movimientos` sin filtros |
+| 3 | ![cap3](docs/capturas/cap3thunder.png) | `GET /reportes/movimientos` filtrado por `tipoMovimiento=SALIDA` y rango de fechas |
+| 4 | ![cap4](docs/capturas/cap4thunder.png) | `GET /reportes/movimientos` filtrado por `bodega` y `producto` |
+| 5 | ![cap5](docs/capturas/cap5thunder.png) | `GET /reportes/auditoria` sin filtros |
+| 6 | ![cap6](docs/capturas/cap6thunder.png) | `GET /reportes/auditoria` filtrado por `producto` |
+| 7 | ![cap7](docs/capturas/cap7thunder.png) | `GET /reportes/auditoria` filtrado por `campoModificado` |
+
+> Ajusta la columna "Qué prueba" si alguna captura corresponde a otra combinación de filtros.
 
 ---
 
@@ -147,7 +168,7 @@ Si ves texto como `TecnologÃa` en vez de `Tecnología`, revisa esto en orden:
 ### 3.8 Qué incluye el frontend (más allá del CRUD básico)
 
 Implementa las **consultas avanzadas** del punto 6 del enunciado directamente en la UI, no
-solo por Swagger:
+solo por Swagger/Thunder Client:
 
 - **Movimientos**: formulario con **desglose dinámico de productos** (agregar/quitar filas de
   producto + cantidad — así se registran "productos y cantidades" en plural, no solo uno).
@@ -157,6 +178,9 @@ solo por Swagger:
 - **Auditoría**: filtro por **usuario** y por **tipo de operación** contra el backend
   (`?usuarioId=`, `?tipoOperacion=`), más un botón "Ver" por fila que abre un modal con el
   JSON de `valores_anteriores` / `valores_nuevos` — se ve la trazabilidad completa del cambio.
+- **Reportes** (examen, ver sección 6.1): dos exploradores con filtros en vivo — movimientos
+  por bodega/producto/tipo/rango de fechas, y auditoría por producto/rango de fechas/campo
+  modificado — contra `GET /reportes/movimientos` y `GET /reportes/auditoria`.
 - **Usuarios** (módulo nuevo, visible solo para ADMIN/SUPERADMIN): listar, activar/desactivar,
   y crear usuarios respetando la jerarquía de roles (ADMIN solo crea EMPLEADO; SUPERADMIN crea
   ADMIN o EMPLEADO). Usa `GET /usuarios`, `POST /auth/register`, `PATCH /usuarios/{id}/estado`.
@@ -179,6 +203,9 @@ solo por Swagger:
 y la respuesta `200` con el JWT emitido:
 
 ![Prueba de login y token JWT en Swagger](docs/capturas/swagger-login-jwt.png)
+
+Ver también la sección **"Pantallazos examen - pruebas Thunder Client"** más arriba, con las
+pruebas específicas del módulo de reportes filtrados.
 
 ---
 
@@ -271,6 +298,8 @@ el token (`claim "rol"`) y también se valida contra la base de datos en cada re
 | GET    | `/reportes/resumen`                 | Autenticado        | Reporte JSON: stock por bodega + productos más movidos |
 | GET    | `/reportes/stock-por-bodega`        | Autenticado        | Stock total por bodega |
 | GET    | `/reportes/productos-mas-movidos`   | Autenticado        | Ranking de productos más movidos |
+| GET    | `/reportes/movimientos`             | Autenticado        | **(examen)** Movimientos filtrados (`?bodega=`, `?producto=`, `?tipoMovimiento=`, `?fechaInicio=&fechaFin=`) |
+| GET    | `/reportes/auditoria`               | Autenticado        | **(examen)** Auditoría filtrada (`?producto=`, `?fechaInicio=&fechaFin=`, `?campoModificado=`) |
 
 ### Ejemplo: registrar una TRANSFERENCIA
 
@@ -292,6 +321,50 @@ Content-Type: application/json
 
 El backend valida stock disponible en la bodega origen, descuenta y suma en `inventario_bodega`
 dentro de una única transacción, y registra automáticamente el `INSERT` en `auditoria`.
+
+### 6.1 Módulo de Reportes con filtros (examen)
+
+Implementado en el paquete `testGarciaMaria` (`ReporteController`, `ReporteService`) más dos
+métodos nuevos en `MovimientoRepository` y `AuditoriaRepository`.
+
+**`GET /reportes/movimientos`** — filtros opcionales y combinables:
+
+| Parámetro       | Tipo                              | Filtra por |
+|-----------------|-----------------------------------|------------|
+| `bodega`        | Long                               | Bodega origen **o** destino del movimiento |
+| `producto`      | Long                               | Producto incluido en el detalle del movimiento |
+| `tipoMovimiento`| `ENTRADA` \| `SALIDA` \| `TRANSFERENCIA` | Tipo de movimiento |
+| `fechaInicio` / `fechaFin` | `LocalDateTime` (ISO)   | Rango de fecha del movimiento |
+
+**`GET /reportes/auditoria`** — filtros opcionales y combinables:
+
+| Parámetro        | Tipo                    | Filtra por |
+|-------------------|-------------------------|------------|
+| `producto`         | Long                    | Auditorías cuya entidad afectada sea un producto con ese id |
+| `fechaInicio` / `fechaFin` | `LocalDateTime` (ISO) | Rango de fecha del cambio (`fecha_hora`) |
+| `campoModificado`  | String                  | Busca la clave dentro del JSON de `valores_anteriores`/`valores_nuevos` (la entidad `Auditoria` no guarda un campo modificado por separado; guarda el snapshot completo) |
+
+Ejemplos:
+
+```http
+GET /reportes/movimientos?tipoMovimiento=SALIDA&fechaInicio=2026-01-01T00:00:00&fechaFin=2026-01-31T23:59:59
+GET /reportes/movimientos?bodega=1&producto=2
+GET /reportes/auditoria?producto=2
+GET /reportes/auditoria?campoModificado=precio
+```
+
+**Detalle técnico:** ambos métodos (`buscarConFiltros`) están escritos como `@Query` con SQL
+**nativo** de PostgreSQL (no JPQL). Se decidió así porque, en este esquema en particular:
+
+- `tipoMovimiento` compara contra un ENUM propio de Postgres (`tipo_movimiento`), y JPQL no
+  logra inferir el tipo de un parámetro que solo aparece en un `? IS NULL` aislado contra una
+  columna de tipo enum.
+- `valores_anteriores`/`valores_nuevos` son `TEXT` en el `schema.sql`, pero Hibernate los mapea
+  internamente como `CLOB` por el `@Lob` de la entidad `Auditoria`, lo que rompía `LOWER()` en
+  JPQL. En SQL nativo se tratan directamente como el `TEXT` que son.
+
+Cada filtro sigue el patrón `(CAST(:parametro AS tipo) IS NULL OR columna = CAST(:parametro AS tipo))`:
+si el parámetro llega `null` desde el controlador, esa condición se ignora y no filtra nada.
 
 ---
 
@@ -410,6 +483,10 @@ classDiagram
   automáticamente todo lo que puede hacer `ADMIN`, sin duplicar reglas `hasRole(...)` por todo
   el código. La única cuenta `SUPERADMIN` nace por `data.sql`; no se puede crear otra por API
   (ver `UsuarioService.validarPermisoDeCreacion`).
+- El `pom.xml` fuerza explícitamente `<parameters>true</parameters>` en el
+  `maven-compiler-plugin`: sin ese flag, Spring no puede leer por reflexión los nombres de los
+  `@RequestParam` que no traen `name="..."` explícito, y cualquier endpoint con query params
+  responde `400 Bad Request`.
 
 ---
 

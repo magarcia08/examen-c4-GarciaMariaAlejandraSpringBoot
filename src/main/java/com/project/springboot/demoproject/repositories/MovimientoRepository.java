@@ -42,22 +42,7 @@ public interface MovimientoRepository extends JpaRepository<Movimiento, Long> {
     @Query("SELECT m FROM Movimiento m WHERE m.bodegaOrigen.id = :bodegaId OR m.bodegaDestino.id = :bodegaId")
     List<Movimiento> findByBodegaInvolucrada(@Param("bodegaId") Long bodegaId);
 
-    /**
-     * Reporte de movimientos con filtros opcionales (examen).
-     *
-     * SQL NATIVO (no JPQL) por dos razones:
-     * 1) Con JPQL, Postgres no logra inferir el tipo del parametro
-     *    "tipoMovimiento" cuando se compara solo en un "? IS NULL" contra
-     *    la columna tipo, que es un ENUM propio de Postgres (tipo_movimiento).
-     * 2) Usamos CAST(:param AS tipo) en vez del atajo "::tipo" porque
-     *    Spring Data confunde "::" con el nombre del parametro
-     *    (interpreta ":bodegaId::bigint" completo como si el parametro se
-     *    llamara "bodegaId::bigint").
-     *
-     * tipoMovimiento se recibe como String (el nombre del enum, ej. "SALIDA")
-     * en vez de TipoMovimiento; la conversion la hace ReporteService antes
-     * de llamar este metodo.
-     */
+
     @Query(value = """
             SELECT DISTINCT m.* FROM movimiento m
             LEFT JOIN movimiento_detalle d ON d.movimiento_id = m.id
