@@ -5,22 +5,16 @@ import java.util.List;
 
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.project.springboot.demoproject.dto.BodegaResponse;
+import com.project.springboot.demoproject.dto.AuditoriaResponse;
 import com.project.springboot.demoproject.dto.MovimientoResponse;
-import com.project.springboot.demoproject.dto.ProductoResponse;
 import com.project.springboot.demoproject.dto.reportes.ProductoMasMovidoDto;
 import com.project.springboot.demoproject.dto.reportes.ReporteResumenDto;
 import com.project.springboot.demoproject.dto.reportes.StockPorBodegaDto;
 import com.project.springboot.demoproject.enums.TipoMovimiento;
-import com.project.springboot.demoproject.services.BodegaService;
-import com.project.springboot.demoproject.services.MovimientoService;
-import com.project.springboot.demoproject.services.ProductoService;
-import com.project.springboot.demoproject.services.ReporteService;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -30,14 +24,12 @@ import lombok.RequiredArgsConstructor;
 @RestController
 @RequestMapping("/reportes")
 @RequiredArgsConstructor
-@Tag(name = "Reportes", description = "Consultas avanzadas y reporte resumen general")
+@Tag(name = "Reportes", description = "Consultas avanzadas, resumen general y reportes filtrados de movimientos y auditoria")
 @SecurityRequirement(name = "bearerAuth")
 public class ReporteController {
 
     private final ReporteService reporteService;
-    private final MovimientoService movimientoService;
-    private final ProductoService productoService;
-    private final BodegaService bodegaService;
+   
 
 
     @GetMapping("/stock-por-bodega")
@@ -45,42 +37,6 @@ public class ReporteController {
     public List<StockPorBodegaDto> stockPorBodega() {
         return reporteService.stockTotalPorBodega();
     }
-
-    @GetMapping
-    @Operation(summary = "Listar movimientos (filtros opcionales: rango de fechas, tipo o usuario)")
-    public List<MovimientoResponse> listar(
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime desde,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime hasta,
-            @RequestParam(required = false) TipoMovimiento tipo,
-            @RequestParam(required = false) Long usuarioId) {
-
-        if (desde != null && hasta != null) return movimientoService.buscarPorRangoFechas(desde, hasta);
-        if (tipo != null) return movimientoService.buscarPorTipo(tipo);
-        if (usuarioId != null) return movimientoService.buscarPorUsuario(usuarioId);
-        return movimientoService.listarTodos();
-    }
-
-    @GetMapping
-    @Operation(summary = "Listar productos (filtros opcionales por nombre o categoria)")
-    public List<ProductoResponse> listar(@RequestParam(required = false) String nombre,
-                                          @RequestParam(required = false) String categoria) {
-        if (nombre != null) return productoService.buscarPorNombre(nombre);
-        if (categoria != null) return productoService.buscarPorCategoria(categoria);
-        return productoService.listarTodos();
-    }
-
-    @GetMapping
-    @Operation(summary = "Listar todas las bodegas (opcionalmente filtrar por ubicacion)")
-    public List<BodegaResponse> listar(@RequestParam(required = false) String ubicacion) {
-        return ubicacion == null ? bodegaService.listarTodas() : bodegaService.buscarPorUbicacion(ubicacion);
-    }
-
-    @GetMapping("/{id}")
-    @Operation(summary = "Obtener una bodega por id")
-    public BodegaResponse obtener(@PathVariable Long id) {
-        return bodegaService.obtenerPorId(id);
-    }
-
 
     @GetMapping("/productos-mas-movidos")
     @Operation(summary = "Productos mas movidos (opcionalmente en un rango de fechas)")
@@ -97,5 +53,29 @@ public class ReporteController {
     @Operation(summary = "Resumen general del sistema: stock por bodega, productos mas movidos y totales")
     public ReporteResumenDto resumen() {
         return reporteService.resumenGeneral();
+    }
+
+
+    @GetMapping("/movimientos")
+    @Operation(summary = "Movimientos filtrados por bodega (origen o destino), producto, tipo y/o rango de fechas")
+    public List<MovimientoResponse> reporteMovimientos(
+            @RequestParam(required = false) Long bodega,
+            @RequestParam(required = false) Long producto,
+            @RequestParam(required = false) TipoMovimiento tipoMovimiento,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime fechaInicio,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime fechaFin) {
+
+        return reporteService.reporteMovimientos(bodega, producto, tipoMovimiento, fechaInicio, fechaFin);
+    }
+
+    @GetMapping("/auditoria")
+    @Operation(summary = "Auditoria filtrada por producto, rango de fecha de cambio y/o campo modificado")
+    public List<AuditoriaResponse> reporteAuditoria(
+            @RequestParam(required = false) Long producto,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime fechaInicio,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime fechaFin,
+            @RequestParam(required = false) String campoModificado) {
+
+        return reporteService.reporteAuditoria(producto, fechaInicio, fechaFin, campoModificado);
     }
 }
