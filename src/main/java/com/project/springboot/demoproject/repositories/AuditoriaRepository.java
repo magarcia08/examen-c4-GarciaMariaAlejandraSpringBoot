@@ -5,21 +5,15 @@ import java.util.List;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import com.project.springboot.demoproject.entities.Auditoria;
 import com.project.springboot.demoproject.enums.TipoOperacionAuditoria;
 
 public interface AuditoriaRepository extends JpaRepository<Auditoria, Long> {
 
-    @Query("""
-            SELECT DISTINCT a FROM Auditoria m
-            LEFT JOIN FETCH a.id
-            LEFT JOIN FETCH a.tipo_operacion
-            LEFT JOIN FETCH m.fecha_hora
-            LEFT JOIN FETCH m.usuario_id
-            LEFT JOIN FETCH a.valores_anteriores
-            ORDER BY m.fecha DESC
-            """)
+    // Metodo derivado simple: Spring Data lo traduce solo a
+    // "SELECT a FROM Auditoria a WHERE a.usuario.id = :usuarioId"
     List<Auditoria> findByUsuarioId(Long usuarioId);
 
     List<Auditoria> findByTipoOperacion(TipoOperacionAuditoria tipoOperacion);
@@ -31,4 +25,33 @@ public interface AuditoriaRepository extends JpaRepository<Auditoria, Long> {
     List<Auditoria> findByEntidadAfectada(String entidadAfectada);
 
     List<Auditoria> findByUsuarioIdOrderByFechaHoraDesc(Long usuarioId);
+
+    /**
+     * Reporte de auditoria con filtros opcionales (examen).
+     *
+     * SQL NATIVO (no JPQL) por dos razones:
+     * 1) valores_anteriores/valores_nuevos son TEXT en el esquema real
+     *    (schema.sql), pero Hibernate los trata como CLOB por el @Lob de
+     *    la entidad y arma un lower() que Postgres interpreta contra
+     *    bytea -> "function lower(bytea) does not exist". En SQL nativo
+     *    se usan directamente como el TEXT que son.
+     * 2) Usamos CAST(:param AS tipo) en vez del atajo "::tipo" porque
+     *    Spring Data confunde "::" con el nombre del parametro.
+     */
+    @Query(value = """
+            SELECT * FROM auditoria a
+            WHERE (CAST(:productoId AS bigint) IS NULL
+                   OR (a.entidad_afectada = 'producto' AND a.entidad_id = CAST(:productoId AS bigint)))
+              AND (CAST(:fechaInicio AS timestamp) IS NULL OR a.fecha_hora >= CAST(:fechaInicio AS timestamp))
+              AND (CAST(:fechaFin AS timestamp) IS NULL OR a.fecha_hora <= CAST(:fechaFin AS timestamp))
+              AND (CAST(:campoModificado AS text) IS NULL
+                   OR LOWER(a.valores_anteriores) LIKE '%"' || LOWER(CAST(:campoModificado AS text)) || '":%'
+                   OR LOWER(a.valores_nuevos) LIKE '%"' || LOWER(CAST(:campoModificado AS text)) || '":%')
+            ORDER BY a.fecha_hora DESC
+            """, nativeQuery = true)
+    List<Auditoria> buscarConFiltros(
+            @Param("productoId") Long productoId,
+            @Param("fechaInicio") LocalDateTime fechaInicio,
+            @Param("fechaFin") LocalDateTime fechaFin,
+            @Param("campoModificado") String campoModificado);
 }
